@@ -105,16 +105,16 @@ end # basic
     :node_y_lo, :node_y_hi, :edge_x_lo, :edge_x_hi, :edge_y_lo, :edge_y_hi,
     :arrow_x_lo, :arrow_x_hi, :arrow_y_lo, :arrow_y_hi,
     :node_data, :edge_data)
-  @test res[:node_y_lo] == [3,3,2.9,1,2,1,4,3,1.5,2.5]
-  @test res[:node_y_hi] == [3,3,2.9,1,2,2,4,4,3.5,2.9]
+  @test res[:node_y_lo] == [4,4,1,2,3,2,5,4,2.5,1]
+  @test res[:node_y_hi] == [4,4,1,2,3,3,5,5,4.5,3.5]
   @test res[:edge_x_lo] == [4,3,  0,  2,2,2,  1,  3,3,1,  0]
   @test res[:edge_x_hi] == [5,3,  3,  5,5,2,  2,  4,5,3,  1]
-  @test res[:edge_y_lo] == [3,2.9,2.9,1,2,1.5,1.5,3,4,3.5,2.5]
+  @test res[:edge_y_lo] == [4,1,1,2,3,2.5,2.5,4,5,4.5,3.5]
   @test res[:edge_y_hi] == res[:edge_y_lo]
   @test res[:arrow_x_lo] == [3,2]
   @test res[:arrow_x_hi] == [4,3]
-  @test res[:arrow_y_lo] == [2.9,1.5]
-  @test res[:arrow_y_hi] == [3,  2.9]
+  @test res[:arrow_y_lo] == [1,2.5]
+  @test res[:arrow_y_hi] == [4,1]
   @test res[:node_data].lab[[1,3]] == ["",""]
   @test res[:edge_data][[2,5],2:4] == DataFrame(
       gam=["0.2","1"], num=["2","5"], lab=["",""])

@@ -103,7 +103,7 @@ function edgenode_coordinates(
     end
 
     node_y  = fill(NaN, net.numnodes) # order: in net.nodes, *!not in vec_node!*
-                                       # NaN: not yet computed (0.0 is a valid y value)
+    # NaN: not computed yet
     node_yB = zeros(Float64,net.numnodes) # min (B=begin) and max (E=end)
     node_yE = zeros(Float64,net.numnodes) #   of at children's nodes
     edge_yB = zeros(Float64,net.numedges) # yE of edge = y of child node
@@ -646,7 +646,7 @@ function internalYcoordinates!(
         if setnode_y # otherwise yB/yE already initialized at node_y
             node_yB[ni] = ymax
             node_yE[ni] = ymin
-            node_y[ni]  = 0.0 # reset accumulator (was NaN, the "not yet computed" sentinel)
+            node_y[ni]  = 0.0 # initialize: weighted average of children's y
         end
         minor_yB  = ymax; minor_yE  = ymin;
         nomajorchild = usedirecthybridline # only use this var if using simple hybrid lines
@@ -791,7 +791,7 @@ function setY_reticulatedisplacement!(
         fill!(v, 0.0)
     end
     node_y, node_yB, node_yE, edge_yB, edge_yE = node_edge_y
-    fill!(node_y, NaN) # not yet computed (0.0 is a valid y value)
+    fill!(node_y, NaN) # NaN to mean: not computed yet
     nexty[] = ymax
     for (i,nn) in enumerate(net.node) # re-initialize, but there should be a
         nn.leaf && continue # better way bc node_w does not depend on ordering

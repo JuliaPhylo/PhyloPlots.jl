@@ -17,11 +17,11 @@ the right, using R graphics. Optional arguments are listed below.
     useful for overlapping or confusing networks.
   * `:lsatree` places each hybrid node on its own as in the "combining view"
     of PhyloSketch, by [Huson (2025)](https://doi.org/10.1371/journal.pcbi.1013805).
-- `minimizeRD = true`: if `true`, searches for a node ordering that heuristically
-  minimizes the reticulate displacement (RD) cost, a proxy for edge crossings in
-  the drawing (see [`reticulatedisplacement`](@ref)). The search uses the greed
-  heuristic [`find_optimal_reticulate_ordering!`](@ref), which finds the minimum
-  number of edge crossings. See [Huson (2025)], (https://doi.org/10.1371/journal.pcbi.1013805).
+- `minimizeRD=false`: if `true`, a heuristic is used to re-order the nodes and
+  reduce the reticulate displacement
+  ([Huson 2025](https://doi.org/10.1371/journal.pcbi.1013805)),
+  a proxy for edge crossings in the drawing. See also
+  [`reticulatedisplacement`](@ref) and [`optimize_reticulate_ordering!`](@ref).
 - `curved = :both`: curvature for hybrid edges (`:none`, `:minor`, `:both`).
 - `arrowlen=0.1`: the length of the arrow tips for minor hybrid edges,
   and also for major hybrid edges when they are curved.
@@ -155,7 +155,7 @@ function plot(
     edgelabeladj = [.5,0],
     nodelabeladj = 1,
     preorder::Bool=true,
-    minimizeRD::Bool=true,
+    minimizeRD::Bool=false,
 )
     if getroot(net).leaf
         @warn """The network is rooted at a leaf: the plot won't look good.

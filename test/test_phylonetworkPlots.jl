@@ -264,7 +264,7 @@ end # of lsatree style
   end
 end # of reticulate displacement
 
-@testset "find_optimal_reticulate_ordering! improves RD, but is not required to reach the global optimum" begin
+@testset "optimize_reticulate_ordering! improves RD, but is not required to reach the global optimum" begin
   #
   # FIXIT:
   # The globally optimal RD for this network is 3.5, but the current
@@ -285,6 +285,6 @@ end # of reticulate displacement
   final_rd   = PhyloPlots.edgenode_coordinates(net, false, style, false, true,  true)[end]
   @test final_rd < initial_rd # strict improvement over the un-optimized ordering
   @test final_rd ≈ 4.5        # the (non-global) local optimum reached by coordinate descent
-end # of find_optimal_reticulate_ordering! local optimum
+end # of optimize_reticulate_ordering! local optimum
 
 end

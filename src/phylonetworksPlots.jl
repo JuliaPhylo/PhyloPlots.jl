@@ -120,7 +120,7 @@ function edgenode_coordinates(
     rdisplacement = reticulatedisplacement(node_y, edge_yB, net, lsatree, fulltree)
 
     if minimizeRD
-        rdisplacement = find_optimal_reticulate_ordering!(
+        rdisplacement = optimize_reticulate_ordering!(
             (node_y, node_yB, node_yE, edge_yB, edge_yE), Ref(ymax), node_w,
             cladewise_node2children, net, style, majorcurved, ymin, ymax)
     end
@@ -734,8 +734,8 @@ Reticulate displacement (RD) cost of a network drawing:
 the sum, over some hybrid edges `e=(v,w)` of the vertical distance `|y(v) - y(w)|`
 between the edge's parent `v` and child `w`. This cost was introduced by
 [Huson (2025)](https://doi.org/10.1371/journal.pcbi.1013805).
-- If `lsatree` is true, all hybrid edges are considered in the sum (the "combining view"
-  in Huson (2025));
+- If `lsatree` is true, all hybrid edges are considered in the sum
+  (the "combining view" in Huson (2025));
 - otherwise, only minor hybrid edges are considered ("transfer view").
 
 This cost measures the vertical stretching of hybrid lines.
@@ -856,30 +856,47 @@ function exhaustive_search_ordering!(
 end
 
 """
-    find_optimal_reticulate_ordering!(node_edge_y, cladewise_node2children,
+fixit: implement and test
+
+Similar to [`exhaustive_search_ordering!`](@ref) but heuristic, without
+evaluating all permutations of the node's children.
+"""
+function heuristic_search_ordering!()
+    @warn "fixit: implement, and call here a heuristic for ordering the 9+ children at a fixed node."
+    return nothing
+end
+
+"""
+    optimize_reticulate_ordering!(node_edge_y, cladewise_node2children,
         net, style, majorcurved, ymin, ymax)
 
-Search for a node ordering (that is, a left-to-right order of children
-at each internal node) that minimizes the reticulate displacement cost
-(see [`reticulatedisplacement`](@ref)) of the resulting network drawing.
+Search, at each internal node, for an ordering of children
+---to be displayed left-to-right or top-to-bottom---
+that minimizes the reticulate displacement of the resulting network drawing.
+See [`reticulatedisplacement`](@ref).
 
-Trying every joint combination of sibling orders across all nodes at once
-is combinatorially infeasible, so this uses a greedy coordinate-descent
-heuristic instead: for each node with more than 1 child (in the order
-returned by `keys(cladewise_node2children)`), it tries every permutation
-of *that node's* children only, recomputes the full set of y-coordinates
-and the resulting RD score (holding all other nodes' child orders fixed),
-and keeps whichever permutation yields the lowest RD score before moving
-on to the next node. This is not guaranteed to find a global optimum.
+Trying every joint combination of sibling orders across all nodes at once is
+combinatorially infeasible. Here, a greedy heuristic is used instead, which
+is not guaranteed to find a global optimum.
+Nodes are considered in the order returned by `keys(cladewise_node2children)`.
+For each node with more than 1 child, the function tries permutations
+of *that node's* children only, recomputes the associated full set of
+y-coordinates and the resulting reticulate displacement
+(holding all other nodes' children orders fixed),
+and keeps a permutation that yields the lowest reticulate displacement
+before moving on to the next node.
+- If the node has 8 or fewer children, all permutations are evaluated
+  with [`exhaustive_search_ordering!`](@ref).
+- Otherwise, a heuristic is used, see [`heuristic_search_ordering!`](@ref).
 
-`cladewise_node2children` is a dictionary as built by
+`cladewise_node2children` should be a dictionary, as built by
 [`prepare_cladewiseorder`](@ref).
 
-Output: reticulate displacement of the final ordering.
-Also, the first 2 arguments are modified in place, and their final values
+Output: reticulate displacement of the final ordering.  
+The first 2 arguments are modified in place, and their final values
 correspond to the best ordering found.
 """
-function find_optimal_reticulate_ordering!(
+function optimize_reticulate_ordering!(
     node_edge_y,
     nexty::Base.RefValue,
     node_w::AbstractVector{<:Real}, # independent of ordering
@@ -902,18 +919,15 @@ function find_optimal_reticulate_ordering!(
         haskey(cladewise_node2children, ni) || continue
         nchildren = length(cladewise_node2children[ni])
         nchildren > 1 || continue
-        if nchildren > 8
-            @warn "funciton not implemeneted (have to call that function here)"
-            continue
-        end
         copy!(originalchildren, cladewise_node2children[ni])
         copy!(best_children,    cladewise_node2children[ni])
-        # exhaustive search
-        # fixit: write a second non-exhaustive (heuristic) function, and call
-        # the exhaustive function if nchildren <= 8, or the heuristic one otherwise.
-        exhaustive_search_ordering!(
+        if nchildren > 8
+          heuristic_search_ordering!()
+        else
+          exhaustive_search_ordering!(
             best_rd, best_children, # modified
             cladewise_node2children, ni, originalchildren, costRD!)
+        end
         cladewise_node2children[ni] .= best_children
     end
     # call costRD! one last time to set y coordinates to their best value,

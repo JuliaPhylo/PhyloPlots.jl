@@ -1,5 +1,30 @@
-indexin_net(n::PhyloNetworks.Node, net::HybridNetwork) = findfirst(x -> x === n, net.node)
-indexin_net(e::PhyloNetworks.Edge, net::HybridNetwork) = findfirst(x -> x === e, net.edge)
+"""
+    NetIndex(net::HybridNetwork)
+
+Lookup tables between nodes, edges, and their indices in `net.node`,
+`net.edge` and `net.vec_node`, to avoid repeated linear searches.
+
+- `nodeidx[n]`: index of node `n` in `net.node`
+- `edgeidx[e]`: index of edge `e` in `net.edge`
+- `preorder2idx[i]`: index in `net.node` of `net.vec_node[i]`
+- `idx2preorder[ni]`: index in `net.vec_node` of `net.node[ni]`
+
+**Warning**: assume that `net` is already preordered, that is,
+with its nodes listed in a preorder in `net.vec_node`.
+The tables become invalid if `net.node`, `net.edge` or `net.vec_node` change.
+"""
+struct NetIndex
+    nodeidx::IdDict{PhyloNetworks.Node,Int}
+    edgeidx::IdDict{PhyloNetworks.Edge,Int}
+    preorder2idx::Vector{Int}
+    idx2preorder::Vector{Int}
+end
+function NetIndex(net::HybridNetwork)
+    nodeidx = IdDict{PhyloNetworks.Node,Int}(n => i for (i,n) in enumerate(net.node))
+    edgeidx = IdDict{PhyloNetworks.Edge,Int}(e => i for (i,e) in enumerate(net.edge))
+    preorder2idx = [nodeidx[n] for n in net.vec_node]
+    return NetIndex(nodeidx, edgeidx, preorder2idx, invperm(preorder2idx))
+end
 
 """
     edgenode_coordinates(
@@ -82,6 +107,7 @@ function edgenode_coordinates(
       end
       preorder!(net)       # to update net.vec_node: true pre-ordering
     end
+    nidx = NetIndex(net)
 
     # determine y for each node = y of its parent edge: post-order traversal
     # also [yB,yE] for each internal node: range of y's of all children nodes
@@ -90,7 +116,7 @@ function edgenode_coordinates(
     # built now so both this budget and the traversal below can use it.
     ymin = 1.0;
     ymax = net.numtaxa
-    cladewise_node2children = prepare_cladewiseorder(net, style)
+    cladewise_node2children = prepare_cladewiseorder(net, nidx, style)
     if fulltree # reserve space for "corner" nodes: from minor edges
         ymax += sum(!e.ismajor for e in net.edge)
     else
@@ -115,15 +141,15 @@ function edgenode_coordinates(
     leafYcoordinates_cladewiseorder!(
         (node_y, node_yB, node_yE, edge_yB, edge_yE), Ref(ymax), # modified
         cladewise_node2children, net, fulltree)
-    setnodeweights!(node_w, net, usedirecthybridline)
+    setnodeweights!(node_w, net, nidx, usedirecthybridline)
     internalYcoordinates!((node_y, node_yB, node_yE), node_w, edge_yB,
-        net, usedirecthybridline, majorcurved, ymin, ymax)
-    rdisplacement = reticulatedisplacement(node_y, edge_yB, net, lsatree, fulltree)
+        net, nidx, usedirecthybridline, majorcurved, ymin, ymax)
+    rdisplacement = reticulatedisplacement(node_y, edge_yB, net, nidx, lsatree, fulltree)
 
     if minimizeRD
         rdisplacement = optimize_reticulate_ordering!(
             (node_y, node_yB, node_yE, edge_yB, edge_yE), Ref(ymax), node_w,
-            cladewise_node2children, net, style, majorcurved, ymin, ymax)
+            cladewise_node2children, net, nidx, style, majorcurved, ymin, ymax)
     end
 
     # setting branch lengths for plotting
@@ -149,13 +175,13 @@ function edgenode_coordinates(
         # calculating node ages first, elen will be calculated later.
         elen     = zeros(Float64,net.numedges)
         node_age = zeros(Float64,net.numnodes)
-        for nn in Iterators.reverse(net.vec_node) # post-order traversal
+        for ni in Iterators.reverse(nidx.preorder2idx) # post-order traversal
+            nn = net.node[ni]
             nn.leaf && continue
-            ni = indexin_net(nn, net)
             for e in nn.edge # loop over children only
                 nn == getparent(e) || continue
                 node_age[ni] = max(node_age[ni],
-                    1 + node_age[indexin_net(getchild(e), net)])
+                    1 + node_age[nidx.nodeidx[getchild(e)]])
             end
         end
     else
@@ -173,10 +199,10 @@ function edgenode_coordinates(
     edge_xE = zeros(Float64,net.numedges) # xE-xB = edge length
     node_x[net.rooti] = xmin # root node: x=xmin=0
     for i in 2:length(net.node)           # true pre-order, skipping the root (i=1)
-        ni = indexin_net(net.vec_node[i], net)
-        ee = getparentedge(net.vec_node[i])
-        ei = indexin_net(ee, net) # index of major parent edge of current node
-        pni = indexin_net(getparent(ee), net) # parent node index
+        ni = nidx.preorder2idx[i]
+        ee = getparentedge(net.node[ni])
+        ei = nidx.edgeidx[ee] # index of major parent edge of current node
+        pni = nidx.nodeidx[getparent(ee)] # parent node index
         edge_yE[ei] = node_y[ni]
         edge_yB[ei] = (majorcurved && ee.hybrid ? node_y[pni] : edge_yE[ei] )
         edge_xB[ei] = node_x[pni]
@@ -195,8 +221,8 @@ function edgenode_coordinates(
 
     for (i, e) in enumerate(net.edge) # minor hybrid edges: arrow (& trivial segment)
         e.ismajor && continue # skip major edges
-        cni = indexin_net(getchild(e), net) # indices of child and parent nodes
-        pni = indexin_net(getparent(e), net)
+        cni = nidx.nodeidx[getchild(e)] # indices of child and parent nodes
+        pni = nidx.nodeidx[getparent(e)]
         edge_xB[i] = node_x[pni]
         edge_xE[i] = (usedirecthybridline ? edge_xB[i] :
                         (useedgelength ? edge_xB[i] + elen[i] : node_x[cni]))
@@ -459,7 +485,7 @@ function prepare_edgedataframe(
 end
 
 """
-    prepare_LSAtreetraversal(net::HybridNetwork)
+    prepare_LSAtreetraversal(net::HybridNetwork, nidx::NetIndex)
 
 Dictionary `lsa2hybrid`, mapping `lsa_i => [h_i's...]` mapping
 the index of each node that is the LSA of some hybrid's parents
@@ -479,33 +505,33 @@ In this LSA backbone, all hybrid edges are removed. Each hybrid node is
 connected to its parents' LSA (in the original network) by a new edge.
 
 **Warning**: assume that `net` is already preordered, that is,
-with its nodes listed in a preorder in `net.vec_node`
+with its nodes listed in a preorder in `net.vec_node`;
+and that `nidx` is its up-to-date [`NetIndex`](@ref PhyloPlots.NetIndex).
 """
-function prepare_LSAtreetraversal(net::HybridNetwork)
+function prepare_LSAtreetraversal(net::HybridNetwork, nidx::NetIndex)
     lsaM = leaststableancestor_matrix(net, false)[:all] # do not preorder again
     # get LSA(parents(n)) for each hybrid node n
     lsa2hybrid = Dict{Int, Vector{Int}}()
     for (ni,nn) in enumerate(net.node)
         nn.hybrid || continue
         # switch to indices in net.vec_node
-        lsa_i = findfirst(x->x===nn, net.vec_node)
+        lsa_i = nidx.idx2preorder[ni]
         for e in nn.edge # loop over parents of nn only
             getchild(e) === nn || continue
-            pi_inlsaM = findfirst(x->x===getparent(e), net.vec_node)
+            pi_inlsaM = nidx.idx2preorder[nidx.nodeidx[getparent(e)]]
             newlsa = lsaM[lsa_i, pi_inlsaM]
-            lsa_i = findfirst(x->x===newlsa, net.vec_node)
+            lsa_i = nidx.idx2preorder[nidx.nodeidx[newlsa]]
         end
         # back to indices in net.node
-        lsa_node = net.vec_node[lsa_i]
-        nn.prev = lsa_node
-        lsa_ni = indexin_net(lsa_node, net)
+        lsa_ni = nidx.preorder2idx[lsa_i]
+        nn.prev = net.node[lsa_ni]
         push!(get!(lsa2hybrid, lsa_ni, Int[]), ni)
     end
     return lsa2hybrid
 end
 
 """
-    prepare_cladewiseorder(net::HybridNetwork, style::Symbol)
+    prepare_cladewiseorder(net::HybridNetwork, nidx::NetIndex, style::Symbol)
 
 Dictionary `d` mapping each internal node index to the vector of children indices,
 where 'internal' and 'children' correspond to the tree defined by `net`
@@ -529,8 +555,12 @@ For each node with index `ni`, `d[ni]` is a vector containing the following tupl
 **Warning**: assume that `net` is already preordered, that is,
 with its nodes listed in a preorder in `net.vec_node`
 """
-function prepare_cladewiseorder(net::HybridNetwork, style::Symbol)
-    lsa2hybrid = (style == :lsatree ? prepare_LSAtreetraversal(net) : nothing)
+function prepare_cladewiseorder(
+    net::HybridNetwork,
+    nidx::NetIndex,
+    style::Symbol
+)
+    lsa2hybrid = (style == :lsatree ? prepare_LSAtreetraversal(net, nidx) : nothing)
     fulltree = (style == :fulltree)
     childType = Tuple{Int,Bool}
     node2childvec = Dict{Int,Vector{childType}}()
@@ -545,13 +575,13 @@ function prepare_cladewiseorder(net::HybridNetwork, style::Symbol)
             # push the appropriate children to the stack
             if ce.ismajor
                 if !(style == :lsatree && ce.hybrid)
-                    ni = indexin_net(cn, net)
+                    ni = nidx.nodeidx[cn]
                     # push first for first-in first-out: we will iterate from first to last
                     pushfirst!(get!(node2childvec, pni, childType[]), (ni, true))
                     push!(cladewise_stack, ni)
                 end
             elseif fulltree
-                ei = indexin_net(ce, net)
+                ei = nidx.edgeidx[ce]
                 pushfirst!(get!(node2childvec, pni, childType[]), (ei, false))
             end
         end
@@ -575,11 +605,9 @@ minor diagonal segments (placement of "corners", or fake leaves, for
 minor hybrid edges) under the full tree style.
 
 The first 2 arguments are modified.
-
 - `node_edge_y` is a tuple of 5 vectors: `(node_y, node_yB, node_yE, edge_yB, edge_yE)`.
 - `nexty` is a running counter for vertical spacing,
   decremented by 1 each time a leaf or a minor-edge corner is assigned.
-
 """
 function leafYcoordinates_cladewiseorder!(
     node_edge_y,
@@ -638,23 +666,27 @@ it duplicates.
 These node weights do not depend on the ordering in which a node's children
 are positioned in the drawing.
 """
-function setnodeweights!(node_w, net, usedirecthybridline)
-    for i in length(net.node):-1:1 # post-order
-        nn = net.vec_node[i]
+function setnodeweights!(
+    node_w::AbstractArray,
+    net::HybridNetwork,
+    nidx::NetIndex,
+    usedirecthybridline::Bool
+)
+    for ni in Iterators.reverse(nidx.preorder2idx) # post-order
+        nn = net.node[ni]
         nn.leaf && continue
-        ni = indexin_net(nn, net)
         nomajorchild = usedirecthybridline # for this node in particular
         for e in nn.edge
             if nn == getparent(e) # if e = child of node
                 if usedirecthybridline # unbroken one-segment hybrid lines
                     if e.ismajor
                         nomajorchild = false # found a child edge that is a major edge
-                        ci = indexin_net(getchild(e), net)
+                        ci = nidx.nodeidx[getchild(e)]
                         node_w[ni] += node_w[ci]
                     end
                 else
                     if e.ismajor
-                        ci = indexin_net(getchild(e), net)
+                        ci = nidx.nodeidx[getchild(e)]
                         node_w[ni] += node_w[ci]
                     else
                         node_w[ni] += 1
@@ -672,7 +704,7 @@ end
 
 
 """
-    internalYcoordinates!(node_y_yB_yE, node_w, edge_yB, net,
+    internalYcoordinates!(node_y_yB_yE, node_w, edge_yB, net, nidx,
                           usedirecthybridline, majorcurved, ymin, ymax)
 
 Set the node y-axis coordinate of each internal node, along with its
@@ -687,6 +719,7 @@ function internalYcoordinates!(
     node_w,   # not modified
     edge_yB::Vector{Float64},
     net::HybridNetwork,
+    nidx::NetIndex,
     usedirecthybridline::Bool,
     majorcurved::Bool,
     ymin::Real,
@@ -694,10 +727,9 @@ function internalYcoordinates!(
 )
     node_y, node_yB, node_yE = node_y_yB_yE
     # set node_y of internal nodes: follow post-order
-    for i in length(net.node):-1:1
-        nn = net.vec_node[i]
+    for ni in Iterators.reverse(nidx.preorder2idx) # post-order
+        nn = net.node[ni]
         nn.leaf && continue
-        ni = indexin_net(nn, net)
         setnode_y = isnan(node_y[ni])
         if setnode_y # otherwise yB/yE already initialized at node_y
             node_yB[ni] = ymax
@@ -711,7 +743,7 @@ function internalYcoordinates!(
                 if usedirecthybridline # unbroken one-segment hybrid lines
                     if e.ismajor || nomajorchild
                         cc = getchild(e)
-                        ci = indexin_net(cc, net)
+                        ci = nidx.nodeidx[cc]
                         cy = node_y[ci]
                         !isnan(cy) || error("child $(cc.number) has not been visited before node $(nn.number).")
                     end
@@ -731,7 +763,7 @@ function internalYcoordinates!(
                 else
                     if e.ismajor
                         cc = getchild(e)
-                        ci = indexin_net(cc, net)
+                        ci = nidx.nodeidx[cc]
                         if setnode_y
                             cy = node_y[ci]
                             !isnan(cy) || error("child $(cc.number) has not been visited before node $(nn.number).")
@@ -739,7 +771,7 @@ function internalYcoordinates!(
                         end
                     else
                         if setnode_y
-                            cy = edge_yB[indexin_net(e, net)]
+                            cy = edge_yB[nidx.edgeidx[e]]
                             node_y[ni] += cy
                         end
                     end
@@ -777,7 +809,7 @@ end
 
 """
     reticulatedisplacement(node_y::AbstractVector, edge_y::AbstractVector,
-        net::HybridNetwork, lsatree::Bool, fulltree::Bool)
+        net::HybridNetwork, nidx::NetIndex, lsatree::Bool, fulltree::Bool)
 
 Reticulate displacement (RD) cost of a network drawing:
 the sum, over some hybrid edges `e=(v,w)` of the vertical distance `|y(v) - y(w)|`
@@ -795,6 +827,7 @@ function reticulatedisplacement(
     node_y::AbstractVector{<:Real},
     edge_yB::AbstractVector{<:Real},
     net::HybridNetwork,
+    nidx::NetIndex,
     lsatree::Bool,
     fulltree::Bool,
 )
@@ -805,9 +838,9 @@ function reticulatedisplacement(
             getchild(e) === hn || continue
             lsatree || !e.ismajor || continue # lsa tree or minor hybrid edges only
             if !e.ismajor && fulltree # then y-value of corner stored in edge_y
-                vy = edge_yB[indexin_net(e, net)]
+                vy = edge_yB[nidx.edgeidx[e]]
             else # not a corner / fake minor leaf: y-value stored in parent node
-                vy = node_y[indexin_net(getparent(e), net)]
+                vy = node_y[nidx.nodeidx[getparent(e)]]
             end
             rd += abs(vy - node_y[wi])
             # @info "edge $(e.number) to y=$(node_y[wi]): cost $(abs(vy - node_y[wi]))"
@@ -830,6 +863,7 @@ function setY_reticulatedisplacement!(
     node_w::AbstractVector{<:Real},
     cladewisedict::Dict,
     net::HybridNetwork,
+    nidx::NetIndex,
     lsatree::Bool, # then usedirecthybridline = !fulltree
     fulltree::Bool,
     majorcurved::Bool,
@@ -844,8 +878,8 @@ function setY_reticulatedisplacement!(
     leafYcoordinates_cladewiseorder!(node_edge_y, nexty,
         cladewisedict, net, fulltree)
     internalYcoordinates!((node_y, node_yB, node_yE), node_w, edge_yB,
-        net, !fulltree, majorcurved, ymin, ymax)
-    return reticulatedisplacement(node_y, edge_yB, net, lsatree, fulltree)
+        net, nidx, !fulltree, majorcurved, ymin, ymax)
+    return reticulatedisplacement(node_y, edge_yB, net, nidx, lsatree, fulltree)
 end
 
 """
@@ -911,8 +945,8 @@ function heuristic_search_ordering!()
 end
 
 """
-    optimize_reticulate_ordering!(node_edge_y, cladewise_node2children,
-        net, style, majorcurved, ymin, ymax)
+    optimize_reticulate_ordering!(node_edge_y, nexty, node_w,
+        cladewise_node2children, net, nidx, style, majorcurved, ymin, ymax)
 
 Search, at each internal node, for an ordering of children
 ---to be displayed left-to-right or top-to-bottom---
@@ -946,20 +980,20 @@ function optimize_reticulate_ordering!(
     node_w::AbstractVector{<:Real}, # independent of ordering
     cladewise_node2children::Dict,
     net::HybridNetwork,
+    nidx::NetIndex,
     style::Symbol,
     majorcurved::Bool,
     ymin::Real,
     ymax::Real,
 )
     costRD!() = setY_reticulatedisplacement!(node_edge_y, nexty, node_w,
-        cladewise_node2children, net, style == :lsatree, style == :fulltree,
+        cladewise_node2children, net, nidx, style == :lsatree, style == :fulltree,
         majorcurved, ymin, ymax)
     best_rd = Ref(costRD!())
     originalchildren = Tuple{Int,Bool}[]
     best_children = Tuple{Int,Bool}[] # current best, memory re-used
     # optimize order at every LSA node, processed in pre-order
-    for nn in net.vec_node
-        ni = indexin_net(nn, net)
+    for ni in nidx.preorder2idx
         haskey(cladewise_node2children, ni) || continue
         nchildren = length(cladewise_node2children[ni])
         nchildren > 1 || continue

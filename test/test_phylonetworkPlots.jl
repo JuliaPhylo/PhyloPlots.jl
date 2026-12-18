@@ -133,6 +133,13 @@ end # basic
   @test res[:node_data].lab[[1,3]] == ["",""]
   @test res[:edge_data][[2,5],2:4] == DataFrame(
       gam=["0.2","1"], num=["2","5"], lab=["85",""])
+  # bug at #35 (but not v2.1.0) with majortree: was missing 2 node labels & 1 edge length annotation
+  net2 = readnewick("((((((f:0)i7:4)#H1:0::0.5)i8:12,e:4)i9:2)i17:0,((#H1:0::0.5)i11:0)i6:10)i10;")
+  res = plot(net2; shownodelabel=true, showedgelength=true, style=:majortree, minimizeRD=true)
+  @test res[:node_data].x == [6,5,4,3,6,2  ,1  ,3,2,0]
+  @test res[:node_data].y == [2,2,2,2,3,2.5,2.5,1,1,2]
+  @test res[:edge_data].x == [5.5,4.5,3.5,2.5,4,1.5, .5,3.5, 2.5, 1]
+  @test res[:edge_data].y ≈  [2,  2,  2,  2,  3,2.5,2.5,1.9142135623730951,1,1]
 end # of nomajorchild
 
 @testset "curved edges" begin
@@ -251,7 +258,7 @@ end # of curved edges
 
 end # of lsatree style
 
-@testset "reticulate displacement (rdisplacement)" begin
+@testset "reticulate displacement" begin
   # without optimization: rd=3 with majortree, rd=6 with fulltree, rd=18.5 with lsatree
   net = readnewick("((((a2,(a3)#H1),((#H1,(a5)#H2),#H2)),((a1)#H4)#H3),(((#H4,b1),#H3),(c2,c1)));")
   for (style, expected_rd) in ((:majortree, 3.0), (:fulltree, 6.0), (:lsatree, 18.5))

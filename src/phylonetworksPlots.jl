@@ -884,9 +884,9 @@ end
 
 """
     exhaustive_search_ordering!(
-        best_rd::Base.RefValue,
         best_children::Vector{Tuple{Int,Bool}},
         cladewise_node2children::Dict,
+        best_rd::Real,
         ni::Int,
         originalchildren::Vector{Tuple{Int,Bool}},
         costRD!::Function,)
@@ -895,26 +895,25 @@ Exhaustive search of the best permutation of `originalchildren` of node `ni`:
 to minimize the cost calculated by `costRD!`, e.g. the
 reticulation displacement by [`setY_reticulatedisplacement!`](@ref).
 This vector of children could initially come from `cladewise_node2children[ni]`.
+- `best_rd` should be the score of the current ordering, prior to the search.
 - `ni` is the parent node index, in the network's node vector
 - "parent" here is in the traversal tree, which may differ from the major
   parent in the network. The topology of this traversal tree is encoded in
   `cladewise_node2children`.
 
-Output: nothing.
+Output: best score found: `best_rd` if no permutation improves on it, or a
+smaller value otherwise.
 
-The first 3 arguments are modified in place:
-- `best_rd` stores the best score
+The first 2 arguments are modified in place:
 - `best_children` stores the children vector, in the order with the best score
 - `cladewise_node2children[ni]` stores the best children vector, at the end.
   It is modified in place with candidate vectors, so the `originalchildren`
   should come from a deep (not shallow) copy.
-
-fixit: why not make `best_rd` a plain number, and return it?
 """
 function exhaustive_search_ordering!(
-    best_rd::Base.RefValue,
     best_children::Vector{Tuple{Int,Bool}},
     cladewise_node2children::Dict,
+    best_rd::Real,
     ni::Int,
     originalchildren::Vector{Tuple{Int,Bool}},
     costRD!::Function,
@@ -923,14 +922,14 @@ function exhaustive_search_ordering!(
         # lazy iterator: *no* allocation of vector of size factorial(nchildren)
         cladewise_node2children[ni] .= candidate
         rd = costRD!()
-        if rd < best_rd[]
-            best_rd[] = rd
+        if rd < best_rd
+            best_rd = rd
             best_children .= candidate
         end
     end
     # the last one tried may not be best
     cladewise_node2children[ni] .= best_children
-    return nothing
+    return best_rd
 end
 
 """
@@ -989,7 +988,7 @@ function optimize_reticulate_ordering!(
     costRD!() = setY_reticulatedisplacement!(node_edge_y, nexty, node_w,
         cladewise_node2children, net, nidx, style == :lsatree, style == :fulltree,
         majorcurved, ymin, ymax)
-    best_rd = Ref(costRD!())
+    best_rd = costRD!()
     originalchildren = Tuple{Int,Bool}[]
     best_children = Tuple{Int,Bool}[] # current best, memory re-used
     # optimize order at every LSA node, processed in pre-order
@@ -1002,9 +1001,8 @@ function optimize_reticulate_ordering!(
         if nchildren > 8
           heuristic_search_ordering!()
         else
-          exhaustive_search_ordering!(
-            best_rd, best_children, # modified
-            cladewise_node2children, ni, originalchildren, costRD!)
+          best_rd = exhaustive_search_ordering!(best_children,
+            cladewise_node2children, best_rd, ni, originalchildren, costRD!)
         end
         cladewise_node2children[ni] .= best_children
     end

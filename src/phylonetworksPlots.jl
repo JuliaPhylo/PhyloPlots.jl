@@ -115,7 +115,8 @@ function edgenode_coordinates(
     leafYcoordinates_cladewiseorder!(
         (node_y, node_yB, node_yE, edge_yB, edge_yE), Ref(ymax), # modified
         cladewise_node2children, net, fulltree)
-    internalYcoordinates!((node_y, node_yB, node_yE, node_w), edge_yB,
+    setnodeweights!(node_w, net, usedirecthybridline)
+    internalYcoordinates!((node_y, node_yB, node_yE), node_w, edge_yB,
         net, usedirecthybridline, majorcurved, ymin, ymax)
     rdisplacement = reticulatedisplacement(node_y, edge_yB, net, lsatree, fulltree)
 
@@ -617,7 +618,61 @@ function leafYcoordinates_cladewiseorder!(
 end
 
 """
-    internalYcoordinates!(node_y_yB_yE_w, edge_yB, net,
+Modify `node_w` in place, to hold, for each node `n`:
+- 1 if `n` is a leaf (assumed already initialized)
+- 1 if `n` is an internal node without any outgoing major edge
+  if `usedirecthybridline` is true
+- otherwise: the sum of the weights over all children edges of `n`
+  where edge `e = (n,u)` contributes
+  * the weight of `u` if `e` is major
+  * 0 if `e` is minor and `usedirecthybridline` is true
+  * 1 if `e` is minor and `usedirecthybridline` is false
+    (this child of `e` being a fake corner / leaf duplicating the hybrid)
+
+`usedirecthybridline` means that minor hybrid edges are *not* drawn
+with their own horizontal segment. Otherwise, any minor edge is
+represented by a horizontal segment (possibly proportional to its length)
+ending in a "fake" corner that is later linked to the hybrid node that
+it duplicates.
+
+These node weights do not depend on the ordering in which a node's children
+are positioned in the drawing.
+"""
+function setnodeweights!(node_w, net, usedirecthybridline)
+    for i in length(net.node):-1:1 # post-order
+        nn = net.vec_node[i]
+        nn.leaf && continue
+        ni = indexin_net(nn, net)
+        nomajorchild = usedirecthybridline # for this node in particular
+        for e in nn.edge
+            if nn == getparent(e) # if e = child of node
+                if usedirecthybridline # unbroken one-segment hybrid lines
+                    if e.ismajor
+                        nomajorchild = false # found a child edge that is a major edge
+                        ci = indexin_net(getchild(e), net)
+                        node_w[ni] += node_w[ci]
+                    end
+                else
+                    if e.ismajor
+                        ci = indexin_net(getchild(e), net)
+                        node_w[ni] += node_w[ci]
+                    else
+                        node_w[ni] += 1
+                    end
+                end
+            end
+        end
+        if nomajorchild # 0 children edges or are all minor hybrids.
+            # this node still occupies one position slot for its ancestors'
+            # weighted averages, like a leaf: weight 1
+            node_w[ni] = 1
+        end
+    end
+end
+
+
+"""
+    internalYcoordinates!(node_y_yB_yE, node_w, edge_yB, net,
                           usedirecthybridline, majorcurved, ymin, ymax)
 
 Set the node y-axis coordinate of each internal node, along with its
@@ -628,15 +683,16 @@ The first argument is a tuple `(node_y, node_yB, node_yE, node_w)`,
 all of which are modified.
 """
 function internalYcoordinates!(
-    node_y_yB_yE_w, # modified
-    edge_yB::Vector{Float64}, # not modified
+    node_y_yB_yE, # modified
+    node_w,   # not modified
+    edge_yB::Vector{Float64},
     net::HybridNetwork,
     usedirecthybridline::Bool,
     majorcurved::Bool,
     ymin::Real,
     ymax::Real,
 )
-    node_y, node_yB, node_yE, node_w = node_y_yB_yE_w
+    node_y, node_yB, node_yE = node_y_yB_yE
     # set node_y of internal nodes: follow post-order
     for i in length(net.node):-1:1
         nn = net.vec_node[i]
@@ -668,7 +724,6 @@ function internalYcoordinates!(
                         if setnode_y
                             node_y[ni] += node_w[ci] * cy # running average; was initialized at 0
                         end
-                        node_w[ni] += node_w[ci]
                     elseif nomajorchild # e is minor edge, and no major found so far
                         minor_yB = min(minor_yB, cy)
                         minor_yE = max(minor_yE, cy)
@@ -682,13 +737,11 @@ function internalYcoordinates!(
                             !isnan(cy) || error("child $(cc.number) has not been visited before node $(nn.number).")
                             node_y[ni] += node_w[ci] * cy
                         end
-                        node_w[ni] += node_w[ci]
                     else
                         if setnode_y
                             cy = edge_yB[indexin_net(e, net)]
                             node_y[ni] += cy
                         end
-                        node_w[ni] += 1
                     end
                     if !majorcurved || !e.ismajor || !e.hybrid
                         node_yB[ni] = min(node_yB[ni], cy)
@@ -707,10 +760,6 @@ function internalYcoordinates!(
             if setnode_y
                 node_y[ni]  = (minor_yB + minor_yE)/2
             end
-            # this node has no major-edge (real-tip) descendants of its own,
-            # but it still occupies one position slot for its ancestors'
-            # weighted averages, exactly like a leaf: weight 1, not 0.
-            node_w[ni] = 1
         elseif setnode_y
             # node_y[ni] = (node_yB[ni]+node_yE[ni])/2 ## v2.1.0 and earlier
             node_y[ni] /= node_w[ni] # weight > 0 necessarily if !nomajorchild
@@ -787,19 +836,14 @@ function setY_reticulatedisplacement!(
     ymin::Real,
     ymax::Real,
 )
-    for v in node_edge_y # re-initialize
-        fill!(v, 0.0)
-    end
     node_y, node_yB, node_yE, edge_yB, edge_yE = node_edge_y
-    fill!(node_y, NaN) # NaN to mean: not computed yet
+    fill!(node_y, NaN)  # NaN to mean: not computed yet
+    fill!(node_yB, 0.0); fill!(node_yE, 0.0) # re-initialize
+    fill!(edge_yB, 0.0); fill!(edge_yE, 0.0)
     nexty[] = ymax
-    for (i,nn) in enumerate(net.node) # re-initialize, but there should be a
-        nn.leaf && continue # better way bc node_w does not depend on ordering
-        node_w[i] = 0
-    end
     leafYcoordinates_cladewiseorder!(node_edge_y, nexty,
         cladewisedict, net, fulltree)
-    internalYcoordinates!((node_y, node_yB, node_yE, node_w), edge_yB,
+    internalYcoordinates!((node_y, node_yB, node_yE), node_w, edge_yB,
         net, !fulltree, majorcurved, ymin, ymax)
     return reticulatedisplacement(node_y, edge_yB, net, lsatree, fulltree)
 end

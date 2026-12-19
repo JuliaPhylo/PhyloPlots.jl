@@ -115,18 +115,8 @@ function edgenode_coordinates(
     # or corners, depending on style): computed from cladewise_node2children,
     # built now so both this budget and the traversal below can use it.
     ymin = 1.0;
-    ymax = net.numtaxa
     cladewise_node2children = prepare_cladewiseorder(net, nidx, style)
-    if fulltree # reserve space for "corner" nodes: from minor edges
-        ymax += sum(!e.ismajor for e in net.edge)
-    else
-        # :majortree or :lsatree: a non-leaf node with no entry in
-        # cladewise_node2children has no major child (or, for :lsatree, no
-        # non-hybrid child): it is treated like a leaf in the traversal below,
-        # so it needs its own slot too.
-        ymax += count(pair -> !pair[2].leaf && !haskey(cladewise_node2children, pair[1]),
-                       enumerate(net.node))
-    end
+    ymax = numberofyslots(net, cladewise_node2children, fulltree)
 
     node_y  = fill(NaN, net.numnodes) # order: in net.nodes, *!not in vec_node!*
     # NaN: not computed yet
@@ -597,6 +587,30 @@ function prepare_cladewiseorder(
 end
 
 """
+    numberofyslots(net, cladewise_node2children, fulltree::Bool)
+
+Number of y positions needed in the drawing, to be used as maximum y value
+(the minimum being 1): number of leaves in the traversal tree encoded by
+`cladewise_node2children`, as built by [`prepare_cladewiseorder`](@ref).
+These are the leaves in `net`, plus:
+- under the `:fulltree` style: one "corner" for each minor hybrid edge;
+- otherwise (`:majortree` or `:lsatree`): each non-leaf node with no entry
+  in `cladewise_node2children` (no major child, or for `:lsatree`, no
+  non-hybrid child). Such a node is treated like a leaf in the traversal,
+  so it needs its own slot too.
+"""
+function numberofyslots(net::HybridNetwork, cladewise_node2children::Dict, fulltree::Bool)
+    ymax = net.numtaxa
+    if fulltree
+        ymax += sum(!e.ismajor for e in net.edge)
+    else
+        ymax += count(((i,n),) -> !n.leaf && !haskey(cladewise_node2children, i),
+                       enumerate(net.node))
+    end
+    return ymax
+end
+
+"""
     leafYcoordinates_cladewiseorder!(node_edge_y, nexty::Base.RefValue,
         cladewisedict, net, fulltree)
 
@@ -888,8 +902,8 @@ end
         cladewise_node2children::Dict,
         best_rd::Real,
         ni::Int,
-        originalchildren::Vector{Tuple{Int,Bool}},
-        costRD!::Function,)
+        costRD!::Function,
+        originalchildren::Vector{Tuple{Int,Bool}})
 
 Exhaustive search of the best permutation of `originalchildren` of node `ni`:
 to minimize the cost calculated by `costRD!`, e.g. the
@@ -915,9 +929,11 @@ function exhaustive_search_ordering!(
     cladewise_node2children::Dict,
     best_rd::Real,
     ni::Int,
-    originalchildren::Vector{Tuple{Int,Bool}},
     costRD!::Function,
+    originalchildren::Vector{Tuple{Int,Bool}},
 )
+    copy!(best_children,    cladewise_node2children[ni])
+    copy!(originalchildren, cladewise_node2children[ni])
     for candidate in Combinatorics.permutations(originalchildren)
         # lazy iterator: *no* allocation of vector of size factorial(nchildren)
         cladewise_node2children[ni] .= candidate
@@ -933,38 +949,113 @@ function exhaustive_search_ordering!(
 end
 
 """
-fixit: implement and test
+    heuristic_search_ordering!(
+        best_children::Vector{Tuple{Int,Bool}},
+        cladewise_node2children::Dict,
+        best_rd::Real,
+        ni::Int,
+        costRD!::Function,
+        maxpasses::Int=50)
 
-Similar to [`exhaustive_search_ordering!`](@ref) but heuristic, without
-evaluating all permutations of the node's children.
+Similar to [`exhaustive_search_ordering!`](@ref) but heuristic, not evaluating
+all permutations of the `k` children of node `ni`. Hill climbing search
+starting from the current order `cladewise_node2children[ni]`,
+using 2 types of moves for each pair of positions `i≠j`:
+- relocation: take the `i`th child (at position `i`) and relocate it to
+  be the `j`th (at position `j`). Relocating child `i` to be at `i+1`
+  is equivalent to relocating child `i+1` to be at position `i`.
+  There are about `k²` relocations to evaluate (for each fixed current order).
+- swap the children at positions `i` and `j`. Cases `j<i` and `j=i+1` are
+  skipped because swaps are symmetric, and swapping `i,i+1` is the same as
+  relocating `i` to be at `i+1`. There are about `k²/2` swaps to evaluate.
+
+A move is kept if it decreases the reticulate displacement `costRD!`.
+A full pass iterates over both types of moves for all `i≠j` pairs, and
+takes about `1.5k²` cost evaluations.
+Passes are repeated until a full pass yields no improvement,
+or until `maxpasses` full passes are done.
+
+`best_rd` should be the score of the current ordering, prior to the search,
+and `best_children` should be equal to `cladewise_node2children[ni]`, via
+a (shallow) copy.
+
+Output: best score found, which is `best_rd` if no move improves on it.
+
+The first 2 arguments are modified in place:
+- `best_children` stores the children vector, in the order with the best score
+- `cladewise_node2children[ni]` stores the best children vector, at the end.
 """
-function heuristic_search_ordering!()
-    @warn "fixit: implement, and call here a heuristic for ordering the 9+ children at a fixed node."
-    return nothing
+function heuristic_search_ordering!(
+    best_children::Vector{Tuple{Int,Bool}},
+    cladewise_node2children::Dict,
+    best_rd::Real,
+    ni::Int,
+    costRD!::Function,
+    maxpasses::Int=50,
+)
+    current = cladewise_node2children[ni] # not a copy: used by costRD!
+    copy!(best_children, current)         # shallow copy
+    k = length(current)
+    for ipass in 1:maxpasses
+        improved = false
+        for i in 1:k, j in 1:k
+            i == j && continue
+            for isrelocation in (true, false)
+                if isrelocation # skip i → i+1: same as i+1 → i
+                    j == i+1 && continue
+                    child = current[i]
+                    deleteat!(current, i)
+                    insert!(current, j, child)
+                else # skip j<i because swapping (i,j) equivalent to (j,i)
+                    j > i+1 || continue
+                    current[i], current[j] = current[j], current[i]
+                end
+                rd = costRD!()
+                if rd < best_rd
+                    best_rd = rd
+                    best_children .= current
+                    improved = true
+                else
+                    current .= best_children # undo the move
+                end
+            end
+        end
+        # improved || @info "no improvement after full pass # $ipass: stop the search"
+        improved || break
+    end
+    # cladewise_node2children[ni] from best bc non-improving moves are undone
+    return best_rd
 end
 
 """
     optimize_reticulate_ordering!(node_edge_y, nexty, node_w,
-        cladewise_node2children, net, nidx, style, majorcurved, ymin, ymax)
+        cladewise_node2children, net, nidx, style, majorcurved, ymin, ymax,
+        maxexhaustive=8)
 
 Search, at each internal node, for an ordering of children
----to be displayed left-to-right or top-to-bottom---
+(to be displayed top-to-bottom, say)
 that minimizes the reticulate displacement of the resulting network drawing.
 See [`reticulatedisplacement`](@ref).
 
 Trying every joint combination of sibling orders across all nodes at once is
 combinatorially infeasible. Here, a greedy heuristic is used instead, which
 is not guaranteed to find a global optimum.
-Nodes are considered in the order returned by `keys(cladewise_node2children)`.
-For each node with more than 1 child, the function tries permutations
-of *that node's* children only, recomputes the associated full set of
-y-coordinates and the resulting reticulate displacement
+Nodes are considered in preorder in `net`.
+Below, a node's "children" are its children in the traversal tree encoded by
+`cladewise_node2children`. Under the :lsatree style, this is *the LSA tree*,
+which is not necessarily displayed in `net`.
+For node `net.node[ni]`, these children are given in `cladewise_node2children[ni]`.
+
+For each node with more than 1 child (in the traversal tree), the function tries
+permutations of *that node's* children only, recomputes the associated
+full set of y-coordinates and the resulting reticulate displacement
 (holding all other nodes' children orders fixed),
 and keeps a permutation that yields the lowest reticulate displacement
 before moving on to the next node.
-- If the node has 8 or fewer children, all permutations are evaluated
-  with [`exhaustive_search_ordering!`](@ref).
-- Otherwise, a heuristic is used, see [`heuristic_search_ordering!`](@ref).
+- If the node has at most `maxexhaustive` children (8 by default),
+  all permutations are evaluated with [`exhaustive_search_ordering!`](@ref).
+- Otherwise, a heuristic is used with [`heuristic_search_ordering!`](@ref),
+  starting from the current order.
 
 `cladewise_node2children` should be a dictionary, as built by
 [`prepare_cladewiseorder`](@ref).
@@ -984,25 +1075,25 @@ function optimize_reticulate_ordering!(
     majorcurved::Bool,
     ymin::Real,
     ymax::Real,
+    maxexhaustive::Int=8,
 )
     costRD!() = setY_reticulatedisplacement!(node_edge_y, nexty, node_w,
         cladewise_node2children, net, nidx, style == :lsatree, style == :fulltree,
         majorcurved, ymin, ymax)
     best_rd = costRD!()
-    originalchildren = Tuple{Int,Bool}[]
-    best_children = Tuple{Int,Bool}[] # current best, memory re-used
+    originalchildren = Tuple{Int,Bool}[] # to re-use memory for shallow copies
+    best_children = Tuple{Int,Bool}[]
     # optimize order at every LSA node, processed in pre-order
     for ni in nidx.preorder2idx
         haskey(cladewise_node2children, ni) || continue
         nchildren = length(cladewise_node2children[ni])
         nchildren > 1 || continue
-        copy!(originalchildren, cladewise_node2children[ni])
-        copy!(best_children,    cladewise_node2children[ni])
-        if nchildren > 8
-          heuristic_search_ordering!()
+        if nchildren > maxexhaustive
+          best_rd = heuristic_search_ordering!(best_children,
+            cladewise_node2children, best_rd, ni, costRD!)
         else
           best_rd = exhaustive_search_ordering!(best_children,
-            cladewise_node2children, best_rd, ni, originalchildren, costRD!)
+            cladewise_node2children, best_rd, ni, costRD!, originalchildren)
         end
         cladewise_node2children[ni] .= best_children
     end

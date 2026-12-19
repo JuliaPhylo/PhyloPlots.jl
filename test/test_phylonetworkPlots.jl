@@ -261,37 +261,109 @@ end # of lsatree style
 @testset "reticulate displacement" begin
   # without optimization: rd=3 with majortree, rd=6 with fulltree, rd=18.5 with lsatree
   net = readnewick("((((a2,(a3)#H1),((#H1,(a5)#H2),#H2)),((a1)#H4)#H3),(((#H4,b1),#H3),(c2,c1)));")
-  for (style, expected_rd) in ((:majortree, 3.0), (:fulltree, 6.0), (:lsatree, 18.5))
-    rd_minor = PhyloPlots.edgenode_coordinates(net, false, style, false, false, true)[end] # curved=:minor / :none
-    rd_both  = PhyloPlots.edgenode_coordinates(net, false, style, true,  false, true)[end] # curved=:both
+  preorder!(net)
+  for (style, expected_rd) in ((:majortree, 3), (:fulltree, 6), (:lsatree, 18.5))
+    # options: net, useedgelength, style, majorcurved, minimizeRD, preorder
+    rd_minor = PhyloPlots.edgenode_coordinates(net, false, style, false, false, false)[end] # curved=:minor / :none
+    rd_both  = PhyloPlots.edgenode_coordinates(net, false, style, true,  false, false)[end] # curved=:both
     @test rd_minor ≈ expected_rd
-    # majorcurved (curved=:both vs :minor) only bends how major edges are drawn;
-    # it should not change the reticulate displacement cost itself
-    @test rd_both ≈ expected_rd
+    @test rd_both ≈ expected_rd # majorcurved does not change the reticulate displacement cost
   end
-end # of reticulate displacement
+  # with optimization: rd=3, 5, 9.75
+  for (style, expected_rd) in ((:majortree, 3), (:fulltree, 5), (:lsatree, 9.75))
+    rd  = PhyloPlots.edgenode_coordinates(net, false, style, true,  true, false)[end] # curved=:both
+    @test rd ≈ expected_rd
+  end
 
-@testset "optimize_reticulate_ordering! improves RD, but is not required to reach the global optimum" begin
-  #
-  # FIXIT:
-  # The globally optimal RD for this network is 3.5, but the current
+  # The globally optimal RD for network below is 3.5, but the current
   # coordinate-descent algorithm cannot reach it because it only optimizes
   # one parent's child ordering at a time while keeping all others fixed.
   # Reaching the global optimum would require considering joint permutations
   # of multiple parents simultaneously.
-  # Global Optimum:-
-  # net = readnewick("((((A,B),((C)#H1,D)),(E,(F,#H1))),(((I)#H2,J),(G,H,#H2)));")
-  # style = :lsatree
-  # directedges!(net)
-  # preorder!(net)
+  # The "local" optimal for the RD cost is in fact globally acceptable
+  # because it has 0 crossing edges
   net = readnewick("((((A,B),((C)#H1,D)),(E,(F,#H1))),(((I)#H2,J),(G,H,#H2)));")
+  preorder!(net)
   style = :lsatree
   # plot(net, style=:lsatree, minimizeRD=false)
-  initial_rd = PhyloPlots.edgenode_coordinates(net, false, style, false, false, true)[end]
+  initial_rd = PhyloPlots.edgenode_coordinates(net, false, style, false, false, false)[end]
   # plot(net, style=:lsatree, minimizeRD=true)
-  final_rd   = PhyloPlots.edgenode_coordinates(net, false, style, false, true,  true)[end]
+  final_rd   = PhyloPlots.edgenode_coordinates(net, false, style, false, true,  false)[end]
   @test final_rd < initial_rd # strict improvement over the un-optimized ordering
   @test final_rd ≈ 4.5        # the (non-global) local optimum reached by coordinate descent
-end # of optimize_reticulate_ordering! local optimum
+
+  #= compare_heuristic(net, style)
+  At each node with 3-8 children, and from the same starting state:
+  compare the heuristic (local search from the current order)
+  with the exhaustive search over all permutations of the node's children.
+  The exhaustive search gives the best ordering at this node (others fixed),
+  so the heuristic cannot do better, and should not do worse than the
+  starting order. Returns the number of nodes with 3-8 children, and the
+  number of those at which the heuristic found the optimal ordering.
+  *warning*: run preorder!(net) prior
+  =#
+  function compare_heuristic(net, style)
+    nidx = PhyloPlots.NetIndex(net)
+    clw = PhyloPlots.prepare_cladewiseorder(net, nidx, style)
+    ymin = 1.0; ymax = PhyloPlots.numberofyslots(net, clw, style==:fulltree)
+    node_edge_y = (fill(NaN, net.numnodes), zeros(net.numnodes),
+        zeros(net.numnodes), zeros(net.numedges), zeros(net.numedges))
+    node_w = [(nn.leaf ? 1 : 0) for nn in net.node]
+    PhyloPlots.setnodeweights!(node_w, net, nidx, style!=:fulltree)
+    # less testing: overall RD after optimizing all nodes --not done
+    # rd_x = PhyloPlots.optimize_reticulate_ordering!(node_edge_y, Ref(ymax), node_w,
+    #    deepcopy(clw), net, nidx, style, false, 1.0, ymax)
+    # rd_h = PhyloPlots.optimize_reticulate_ordering!(node_edge_y, Ref(ymax), node_w,
+    #    clw, net, nidx, style, false, 1.0, ymax, 1) # maxexhaustive=1 to turn off exhaustive
+    # more testing: node by node
+    costRD!() = PhyloPlots.setY_reticulatedisplacement!(node_edge_y, Ref(ymax),
+        node_w, clw, net, nidx, style==:lsatree, style==:fulltree, false, ymin, ymax)
+    nnodes = 0; nopt = 0
+    for ni in nidx.preorder2idx
+      2 < length(get(clw, ni, ())) <= 8 || continue
+      nnodes += 1
+      original = copy(clw[ni])
+      rd0 = costRD!()
+      # exhaustive search
+      rd_x = PhyloPlots.exhaustive_search_ordering!(copy(original), clw, rd0, ni, costRD!, copy(original))
+      # heuristic, from the same starting state
+      clw[ni] .= original
+      rd_h = PhyloPlots.heuristic_search_ordering!(copy(original), clw, rd0, ni, costRD!)
+      # @test rd_h ≈ costRD!() # returned cost matches the final ordering
+      @test rd_x <= rd_h + 1e-8
+      @test rd_h <= rd0  + 1e-8
+      nopt += (rd_h ≈ rd_x)
+      clw[ni] .= original # back to original order before the next node
+    end
+    return nnodes, nopt
+  end
+  # nodes with 3 to 7 children, hybrids within and between clades
+  nets = readnewick.([
+    "((A,(B)#H1,C,(D)#H2,E,F),(#H1,G,#H2,H,I),(J,K,L));",
+    "((A,B,(C)#H1,D,(E)#H2),(F,G,H,#H2),(I,#H1,J),(K,L,M,N,O));",
+    # "(((A,B,C)#H1,D,E,F,G,H),(I,(J)#H2,K,L),(#H1,M,N),(#H2,O,P,Q,R),S);",
+    # "((((A,B),(C)#H1,D,E),(F,#H1,G)),(((H)#H2,I,J,K),(L,#H2,M,N,O,P)));",
+  ]); preorder!.(nets)
+  for ntw in nets, style in (:majortree, :fulltree, :lsatree)
+    nn, no = compare_heuristic(ntw, style)
+    @test nn > 0
+    @test no >= nn - 1 # heuristic optimal at least #nodes - 1
+  end
+  # harder: 6 clades at the root, each with 1-2 hybrid edges to other clades,
+  # each net's root with 12 children in its LSA tree: too many for exhaustive search (12! = 479_001_600)
+  nets = readnewick.([
+    "((#H2,a1,c1),(a2,(b6)#H6,c2),((b1)#H1,a3,#H3,c3),(#H5,a4,c4),((b3)#H3,a5,#H4,(b5)#H5,c5),(c6,(b2)#H2,#H1,(b4)#H4,a6,#H6));",
+    "((#H4,a1,c1),(#H2,c2,a2,(b3)#H3,(b6)#H6),(a3,(b5)#H5,c3),(a4,(b4)#H4,c4,(b1)#H1,#H6),(#H1,a5,c5,#H5),(a6,#H3,c6,(b2)#H2));",
+    # "(((b3)#H3,c1,a1,#H5,#H4),(c2,(b2)#H2,a2,#H3),(a3,c3,#H6,#H1),((b6)#H6,(b5)#H5,c4,a4),(#H2,a5,(b1)#H1,c5),(c6,(b4)#H4,a6));",
+    # "(((b6)#H6,a1,c1),(c2,#H4,(b1)#H1,#H6,a2),((b2)#H2,c3,#H5,a3),(a4,c4,#H3),((b4)#H4,a5,c5,(b3)#H3),(c6,#H1,a6,(b5)#H5,#H2));",
+  ]); preorder!.(nets)
+  ntotal = 0; nopttotal = 0
+  for ntw in nets, style in (:majortree, :fulltree)
+    nn, no = compare_heuristic(ntw, style)
+    ntotal += nn; nopttotal += no
+  end
+  @test ntotal == 24 # 50 if all 4 nets are used
+  @test nopttotal >= 22# 45 if all 4 nets are used
+end # of heuristic vs exhaustive
 
 end

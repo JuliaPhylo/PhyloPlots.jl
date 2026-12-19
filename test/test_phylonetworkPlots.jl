@@ -7,7 +7,7 @@
   # node_x, node_y, node_yB, node_yE,
   # minoredge_xB, minoredge_xE, minoredge_yB, minoredge_yE,
   # xmin, xmax, ymin, ymax, rdisplacement
-  @test PhyloPlots.edgenode_coordinates(net, true, :fulltree, false, false) == (
+  @test PhyloPlots.edgenode_coordinates(net, true, :fulltree, false, 0) == (
     [0.0, 1.5, 1.5, 0.5, 1.5, 2.0, 1.5, 0.5, 0.0],
     [2.5, 2.5, 2.0, 1.5, 2.5, 2.5, 2.0, 1.5, 0.5],
     [1.0, 2.0, 3.0, 2.5, 4.0, 5.0, 5.0, 4.5, 3.5],
@@ -17,7 +17,7 @@
     [1.0, 2.0, 2.0, 4.0, 5.0, 5.0, 4.0, 2.5, 1.0],
     [1.0, 2.0, 3.0, 4.0, 5.0, 5.0, 5.0, 4.5, 3.5],
     [2.0], [2.0], [3.0], [5.0], 0.0, 2.5, 1.0, 5.0, 2.0)
-  @test PhyloPlots.edgenode_coordinates(net, true, :majortree, false, false, false) == (
+  @test PhyloPlots.edgenode_coordinates(net, true, :majortree, false, 0, false) == (
     [0.0, 1.5, 1.5, 0.5, 1.5, 2.0, 1.5, 0.5, 0.0],
     [2.5, 2.5, 1.5, 1.5, 2.5, 2.5, 2.0, 1.5, 0.5],
     [1.0, 2.0, 2.0, 2.0, 3.0, 4.0, 4.0, 3.5, 3.0],
@@ -27,7 +27,7 @@
     [1.0, 2.0, 2.0, 3.0, 4.0, 4.0, 3.0, 2.0, 1.0],
     [1.0, 2.0, 2.0, 3.0, 4.0, 4.0, 4.0, 3.5, 3.0],
     [1.5], [2.0], [2.0], [4.0], 0.0, 2.5, 1.0, 4, 2.0)
-  @test PhyloPlots.edgenode_coordinates(net, false, :majortree, false, false, false) == (
+  @test PhyloPlots.edgenode_coordinates(net, false, :majortree, false, 0, false) == (
     [0.0, 2.0, 2.0, 1.0, 2.0, 3.0, 2.0, 1.0, 0.0],
     [4.0, 4.0, 2.0, 2.0, 4.0, 4.0, 3.0, 2.0, 1.0],
     [1.0, 2.0, 2.0, 2.0, 3.0, 4.0, 4.0, 3.5, 3.0],
@@ -71,7 +71,7 @@
   # no major child edge to follow to set coordinates
   net = readnewick("((((B)#H1:::0.2)#H2,((D,C,#H2:::0.8)S1,(#H1,A)S2)S3)S4);")
   @test_logs plot(net, shownodenumber=true, showgamma=true, style=:fulltree, curved=:none);
-  @test PhyloPlots.edgenode_coordinates(net, false, :fulltree, false, false, false) == (
+  @test PhyloPlots.edgenode_coordinates(net, false, :fulltree, false, 0, false) == (
     [4.0, 3.0, 0.0, 2.0, 2.0, 2.0, 1.0, 3.0, 3.0, 1.0, 0.0],
     [5.0, 4.0, 3.0, 5.0, 5.0, 3.0, 2.0, 4.0, 5.0, 3.0, 1.0],
     [5.0, 4.0, 1.0, 2.0, 3.0, 4.0, 3.0, 5.0, 6.0, 5.5, 4.0],
@@ -83,7 +83,7 @@
     [4.0, 3.0], [4.0, 3.0], [4.0, 1.0], [5.0, 4.0], 0.0, 5.0, 1.0, 6, 4.0)
   net = readnewick("((((B)#H1:::0.2)#H2,((D,C,#H2)S1,(#H1,A)S2)S3)S4);")
   @test_logs plot(net, shownodenumber=true, showgamma=true, style=:fulltree, curved=:none);
-  @test PhyloPlots.edgenode_coordinates(net, false, :fulltree, false, false, false) == (
+  @test PhyloPlots.edgenode_coordinates(net, false, :fulltree, false, 0, false) == (
     [4.0, 3.0, 0.0, 2.0, 2.0, 2.0, 1.0, 3.0, 3.0, 1.0, 0.0],
     [5.0, 4.0, 3.0, 5.0, 5.0, 3.0, 2.0, 4.0, 5.0, 3.0, 1.0],
     [5.0, 1.0, 1.0, 2.0, 3.0, 4.0, 3.0, 5.0, 6.0, 5.5, 4.0],
@@ -119,7 +119,7 @@ end # basic
   @test res[:edge_data][[2,5],2:4] == DataFrame(
       gam=["0.2","1"], num=["2","5"], lab=["",""])
   res = (@test_logs plot(net2, style=:fulltree, curved=:none, preorder=false,
-    edgelabel=DataFrame(num=[2,6], annotate=[85.0001,90])))
+    edgelabel=DataFrame(num=[2,6], annotate=[85.0001,90]), minimizeRD=0))
   @test res[:node_y_lo] == [5,5,1,2,3,2,6,5,3,  1]
   @test res[:node_y_hi] == [5,5,1,2,3,4,6,6,5.5,4]
   @test res[:edge_x_lo] == [4,3,0,2,2,2,1,3,3,1,0]
@@ -135,7 +135,7 @@ end # basic
       gam=["0.2","1"], num=["2","5"], lab=["85",""])
   # bug at #35 (but not v2.1.0) with majortree: was missing 2 node labels & 1 edge length annotation
   net2 = readnewick("((((((f:0)i7:4)#H1:0::0.5)i8:12,e:4)i9:2)i17:0,((#H1:0::0.5)i11:0)i6:10)i10;")
-  res = plot(net2; shownodelabel=true, showedgelength=true, style=:majortree, minimizeRD=true)
+  res = plot(net2; shownodelabel=true, showedgelength=true, style=:majortree, minimizeRD=8)
   @test res[:node_data].x == [6,5,4,3,6,2  ,1  ,3,2,0]
   @test res[:node_data].y == [2,2,2,2,3,2.5,2.5,1,1,2]
   @test res[:edge_data].x == [5.5,4.5,3.5,2.5,4,1.5, .5,3.5, 2.5, 1]
@@ -221,7 +221,7 @@ end # of nomajorchild
   @test res[:edge_data][!,:y] ≈
     [1,3,2.871320343559643,2,1.5,3,2,3.8284271247461903,2,4,4,4,5,5,4.85,5,4.085786437626905,5,4.5]
   #
-  res = plot(net, curved=:both, style=:fulltree,
+  res = plot(net, curved=:both, style=:fulltree, minimizeRD=0,
     shownodenumber=true, showedgenumber=true, preorder=false)
   @test res[:node_data][!,[:x,:y]] == DataFrame(
     x = [5,5,4,5,3,2,1,5,4,3,5,4,3,2,1,0],
@@ -233,7 +233,7 @@ end # of nomajorchild
     [1,4,2,3,2,3.871320343559643,2.5,5,3,6,6,6.128679656440358,7,7.042893218813453,8,7.5,9,8,7.5]
   #
   res = plot(net, curved=:minor, style=:fulltree, useedgelength=true,
-    shownodenumber=true, showedgelength=true, preorder=false)
+    shownodenumber=true, showedgelength=true, minimizeRD=0, preorder=false)
   @test res[:node_data][!,[:x,:y]] == DataFrame(
     x = [4,3.8,2.8,4,2,1.5,1,4,3,2,4.1,4,3,2,1,0],
     y = [1,4,4,3,2,2.5,3,6,6,6,7,7,7.5,8,7.5,5],
@@ -249,10 +249,10 @@ end # of curved edges
   # to visualize the node indices:
   df = DataFrame(number = [n.number for n in net.node], index = [i for i in eachindex(net.node)])
 
-  res = plot(net, showedgenumber=true, style=:lsatree) # optimizeRD=false
+  res = plot(net, showedgenumber=true, style=:lsatree, minimizeRD=0)
   @test res[:edge_data][[3,5,9,16,19],:y] ≈ # placement of (minor) hybrid edge annotation
     [3.871320343559643, 3.8284271247461903, 2.914213562373095, 7.742640687119286, 8.65685424949238]
-  res = plot(net, nodelabel=df, style=:lsatree, curved=:minor);
+  res = plot(net, nodelabel=df, style=:lsatree, curved=:minor, minimizeRD=0);
   @test res[:node_y_lo][12] == 8 # vertical bar for hybrid node
   @test res[:node_y_hi][12] == 9
 
@@ -264,14 +264,14 @@ end # of lsatree style
   preorder!(net)
   for (style, expected_rd) in ((:majortree, 3), (:fulltree, 6), (:lsatree, 18.5))
     # options: net, useedgelength, style, majorcurved, minimizeRD, preorder
-    rd_minor = PhyloPlots.edgenode_coordinates(net, false, style, false, false, false)[end] # curved=:minor / :none
-    rd_both  = PhyloPlots.edgenode_coordinates(net, false, style, true,  false, false)[end] # curved=:both
+    rd_minor = PhyloPlots.edgenode_coordinates(net, false, style, false, 0, false)[end] # curved=:minor / :none
+    rd_both  = PhyloPlots.edgenode_coordinates(net, false, style, true,  0, false)[end] # curved=:both
     @test rd_minor ≈ expected_rd
     @test rd_both ≈ expected_rd # majorcurved does not change the reticulate displacement cost
   end
   # with optimization: rd=3, 5, 9.75
   for (style, expected_rd) in ((:majortree, 3), (:fulltree, 5), (:lsatree, 9.75))
-    rd  = PhyloPlots.edgenode_coordinates(net, false, style, true,  true, false)[end] # curved=:both
+    rd  = PhyloPlots.edgenode_coordinates(net, false, style, true,  8, false)[end] # curved=:both
     @test rd ≈ expected_rd
   end
 
@@ -285,10 +285,10 @@ end # of lsatree style
   net = readnewick("((((A,B),((C)#H1,D)),(E,(F,#H1))),(((I)#H2,J),(G,H,#H2)));")
   preorder!(net)
   style = :lsatree
-  # plot(net, style=:lsatree, minimizeRD=false)
-  initial_rd = PhyloPlots.edgenode_coordinates(net, false, style, false, false, false)[end]
-  # plot(net, style=:lsatree, minimizeRD=true)
-  final_rd   = PhyloPlots.edgenode_coordinates(net, false, style, false, true,  false)[end]
+  # plot(net, style=:lsatree, minimizeRD=0)
+  initial_rd = PhyloPlots.edgenode_coordinates(net, false, style, false, 0, false)[end]
+  # plot(net, style=:lsatree, minimizeRD=8)
+  final_rd   = PhyloPlots.edgenode_coordinates(net, false, style, false, 8, false)[end]
   @test final_rd < initial_rd # strict improvement over the un-optimized ordering
   @test final_rd ≈ 4.5        # the (non-global) local optimum reached by coordinate descent
 
@@ -312,9 +312,9 @@ end # of lsatree style
     PhyloPlots.setnodeweights!(node_w, net, nidx, style!=:fulltree)
     # less testing: overall RD after optimizing all nodes --not done
     # rd_x = PhyloPlots.optimize_reticulate_ordering!(node_edge_y, Ref(ymax), node_w,
-    #    deepcopy(clw), net, nidx, style, false, 1.0, ymax)
+    #    deepcopy(clw), net, nidx, style, false, 1.0, ymax, 8)
     # rd_h = PhyloPlots.optimize_reticulate_ordering!(node_edge_y, Ref(ymax), node_w,
-    #    clw, net, nidx, style, false, 1.0, ymax, 1) # maxexhaustive=1 to turn off exhaustive
+    #    clw, net, nidx, style, false, 1.0, ymax, 1) # maxexhaustive=1 for heuristic always
     # more testing: node by node
     costRD!() = PhyloPlots.setY_reticulatedisplacement!(node_edge_y, Ref(ymax),
         node_w, clw, net, nidx, style==:lsatree, style==:fulltree, false, ymin, ymax)
@@ -328,7 +328,7 @@ end # of lsatree style
       rd_x = PhyloPlots.exhaustive_search_ordering!(copy(original), clw, rd0, ni, costRD!, copy(original))
       # heuristic, from the same starting state
       clw[ni] .= original
-      rd_h = PhyloPlots.heuristic_search_ordering!(copy(original), clw, rd0, ni, costRD!)
+      rd_h = PhyloPlots.heuristic_search_ordering!(copy(original), clw, rd0, ni, costRD!, copy(original))
       # @test rd_h ≈ costRD!() # returned cost matches the final ordering
       @test rd_x <= rd_h + 1e-8
       @test rd_h <= rd0  + 1e-8
@@ -339,15 +339,15 @@ end # of lsatree style
   end
   # nodes with 3 to 7 children, hybrids within and between clades
   nets = readnewick.([
-    "((A,(B)#H1,C,(D)#H2,E,F),(#H1,G,#H2,H,I),(J,K,L));",
+    # "((A,(B)#H1,C,(D)#H2,E,F),(#H1,G,#H2,H,I),(J,K,L));",
     "((A,B,(C)#H1,D,(E)#H2),(F,G,H,#H2),(I,#H1,J),(K,L,M,N,O));",
-    # "(((A,B,C)#H1,D,E,F,G,H),(I,(J)#H2,K,L),(#H1,M,N),(#H2,O,P,Q,R),S);",
+    "(((A,B,C)#H1,D,E,F,G,H),(I,(J)#H2,K,L),(#H1,M,N),(#H2,O,P,Q,R),S);",
     # "((((A,B),(C)#H1,D,E),(F,#H1,G)),(((H)#H2,I,J,K),(L,#H2,M,N,O,P)));",
   ]); preorder!.(nets)
   for ntw in nets, style in (:majortree, :fulltree, :lsatree)
     nn, no = compare_heuristic(ntw, style)
-    @test nn > 0
-    @test no >= nn - 1 # heuristic optimal at least #nodes - 1
+    @test nn > 3
+    @test no == nn
   end
   # harder: 6 clades at the root, each with 1-2 hybrid edges to other clades,
   # each net's root with 12 children in its LSA tree: too many for exhaustive search (12! = 479_001_600)
@@ -363,7 +363,7 @@ end # of lsatree style
     ntotal += nn; nopttotal += no
   end
   @test ntotal == 24 # 50 if all 4 nets are used
-  @test nopttotal >= 22# 45 if all 4 nets are used
+  @test nopttotal >= 23 # 47 if all 4 nets are used
 end # of heuristic vs exhaustive
 
 end

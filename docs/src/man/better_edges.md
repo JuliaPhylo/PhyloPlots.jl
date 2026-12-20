@@ -9,13 +9,7 @@ figname(x) = joinpath("..", "assets", "figures", x)
 We can use the `style` and `curved` options to visualize hybrid edges
 in various ways.
 
-## Different hybrid edge styles
-
-We can use the `style` and `curved` options to visualize hybrid edges
-in various ways.
-We will see examples later when hybrid edges are drawn straight with
-`curved=:none`, or only minor hybrid edges are curved with `curved=:minor`.
-By default `curved=:both` so both minor and major edges are curved.
+## Different styles
 
 - The default `style = :majortree` has the advantage of drawing each
   minor edge as a single segment, but the disadvantage of being unable
@@ -24,6 +18,10 @@ By default `curved=:both` so both minor and major edges are curved.
 - The `:fulltree` style draws each minor edge as 2 segments: one straight
   whose length can represent the edge length, and another segment
   (diagonal straight or curved) connecting to the hybrid child.
+- The `:lsatree` style gives a more symmetric visualization of all parent
+  lineages at a reticulation (major / minor being treated similarly).
+  Like the `:majortree` style, minor edges are drawn with a length fully
+  determined by that of major edges, not their own.
 
 ```@example better_edges
 using RCall # to add annotations to the R-based plot

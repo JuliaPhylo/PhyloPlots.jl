@@ -22,7 +22,7 @@ the right, using R graphics. Optional arguments are listed below.
   ([Huson 2025](https://doi.org/10.1371/journal.pcbi.1013805)),
   a proxy for edge crossings in the drawing. See also
   [`reticulatedisplacement`](@ref) and [`optimize_reticulate_ordering!`](@ref).
-  0 corresponds to no re-ordering. 1-3 are equivalent.
+  0 corresponds to no re-ordering. 1-4 are equivalent.
   Higher values correspond to more effort to reduce the reticulate displacement,
   and a slower result. Do *not* use more than 8.
 - `curved = :both`: curvature for hybrid edges (`:none`, `:minor`, `:both`).
@@ -158,13 +158,15 @@ function plot(
     edgelabeladj = [.5,0],
     nodelabeladj = 1,
     preorder::Bool=true,
-    minimizeRD::Int=1,
+    minimizeRD::Real=1,
 )
     if getroot(net).leaf
         @warn """The network is rooted at a leaf: the plot won't look good.
             Try rooting the network on the edge adjacent to that leaf, with
             rootonedge!(network_name, $(getroot(net).edge[1].number))"""
     end
+    minimizeRD > 8 &&
+      @warn "minimizeRD=$minimizeRD > 8 can lead to unreasonable run time on complex networks. If need be, abort with Ctrl+C."
     (edge_xB, edge_xE, edge_yB, edge_yE, node_x, node_y, node_yB, node_yE,
      hybridedge_xB, hybridedge_xE, hybridedge_yB, hybridedge_yE,
      xmin, xmax, ymin, ymax, _) = edgenode_coordinates(

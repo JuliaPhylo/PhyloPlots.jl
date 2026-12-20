@@ -135,7 +135,8 @@ end # basic
       gam=["0.2","1"], num=["2","5"], lab=["85",""])
   # bug at #35 (but not v2.1.0) with majortree: was missing 2 node labels & 1 edge length annotation
   net2 = readnewick("((((((f:0)i7:4)#H1:0::0.5)i8:12,e:4)i9:2)i17:0,((#H1:0::0.5)i11:0)i6:10)i10;")
-  res = plot(net2; shownodelabel=true, showedgelength=true, style=:majortree, minimizeRD=8)
+  res = (@test_logs (:warn, r"^minimizeRD=9 > 8") plot(net2;
+    shownodelabel=true, showedgelength=true, style=:majortree, minimizeRD=9))
   @test res[:node_data].x == [6,5,4,3,6,2  ,1  ,3,2,0]
   @test res[:node_data].y == [2,2,2,2,3,2.5,2.5,1,1,2]
   @test res[:edge_data].x == [5.5,4.5,3.5,2.5,4,1.5, .5,3.5, 2.5, 1]
@@ -248,14 +249,12 @@ end # of curved edges
   net = readnewick("((((a2,(a3)#H1),((#H1,(a5)#H2),#H2)),((a1)#H4)#H3),(((#H4,b1),#H3),(c2,c1)));")
   # to visualize the node indices:
   df = DataFrame(number = [n.number for n in net.node], index = [i for i in eachindex(net.node)])
-
   res = plot(net, showedgenumber=true, style=:lsatree, minimizeRD=0)
   @test res[:edge_data][[3,5,9,16,19],:y] ≈ # placement of (minor) hybrid edge annotation
     [3.871320343559643, 3.8284271247461903, 2.914213562373095, 7.742640687119286, 8.65685424949238]
-  res = plot(net, nodelabel=df, style=:lsatree, curved=:minor, minimizeRD=0);
+  res = plot(net, nodelabel=df, style=:lsatree, curved=:minor, minimizeRD=0, preorder=false);
   @test res[:node_y_lo][12] == 8 # vertical bar for hybrid node
   @test res[:node_y_hi][12] == 9
-
 end # of lsatree style
 
 @testset "reticulate displacement" begin

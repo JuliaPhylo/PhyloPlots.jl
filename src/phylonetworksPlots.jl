@@ -32,7 +32,7 @@ end
         useedgelength::Bool,
         style::Symbol,
         majorcurved::Bool,
-        minimizeRD::Int,
+        minimizeRD::Real,
         preorder::Bool=true,
     )
 
@@ -90,7 +90,7 @@ function edgenode_coordinates(
     useedgelength::Bool,
     style::Symbol,
     majorcurved::Bool,
-    minimizeRD::Int,
+    minimizeRD::Real,
     preorder::Bool=true,
 )
     lsatree  = (style == :lsatree)
@@ -982,6 +982,9 @@ A full pass iterates over the 3 types of moves for all `i` and `j`.
 Multiple moves can be accepted within one pass. Passes are repeated
 until a full pass yields no improvement, or until `maxpasses` are done.
 
+This approach is actually exhaustive for nodes with up to 4 children
+(2-3 from relocations & swaps, and 4 from permutations of size-4 subblocks).
+
 Input:
 - `best_rd` should be the score of the current ordering, prior to the search.
 - `children_best` is modified in place: should come from a copy
@@ -1089,8 +1092,10 @@ and keeps a permutation that yields the lowest reticulate displacement
 before moving on to the next node.
 - If the node has at most `maxexhaustive` children,
   all permutations are evaluated with [`exhaustive_search_ordering!`](@ref).
-- Otherwise, a heuristic is used with [`heuristic_search_ordering!`](@ref),
-  starting from the current order.
+- Otherwise, the heuristic [`heuristic_search_ordering!`](@ref) is used,
+  starting from the current order. This heuristic is in fact exhaustive
+  for nodes with up to 4 children, so values of `maxexhaustive` ≤ 4 are
+  equivalent to a value of 4.
 
 `cladewise_node2children` should be a dictionary, as built by
 [`prepare_cladewiseorder`](@ref).
@@ -1110,7 +1115,7 @@ function optimize_reticulate_ordering!(
     majorcurved::Bool,
     ymin::Real,
     ymax::Real,
-    maxexhaustive::Int,
+    maxexhaustive::Real,
 )
     costRD!() = setY_reticulatedisplacement!(node_edge_y, nexty, node_w,
         cladewise_node2children, net, nidx, style == :lsatree, style == :fulltree,
@@ -1118,19 +1123,21 @@ function optimize_reticulate_ordering!(
     best_rd = costRD!()
     children_cache = Tuple{Int,Bool}[] # to re-use memory for shallow copies
     children_best  = Tuple{Int,Bool}[]
+    # the current heuristic is exhaustive at a node with ≤ 4 children.
+    # favor calling exhaustive_search_ordering for these nodes:
+    maxexhaustive = max(maxexhaustive, 4)
     # optimize order at every LSA node, processed in pre-order
     for ni in nidx.preorder2idx
         haskey(cladewise_node2children, ni) || continue
         nchildren = length(cladewise_node2children[ni])
         nchildren > 1 || continue
         if nchildren > maxexhaustive
-          best_rd = heuristic_search_ordering!(children_best,
-            cladewise_node2children, best_rd, ni, costRD!, children_cache)
+            best_rd = heuristic_search_ordering!(children_best,
+              cladewise_node2children, best_rd, ni, costRD!, children_cache)
         else
-          best_rd = exhaustive_search_ordering!(children_best,
-            cladewise_node2children, best_rd, ni, costRD!, children_cache)
+            best_rd = exhaustive_search_ordering!(children_best,
+              cladewise_node2children, best_rd, ni, costRD!, children_cache)
         end
-        # cladewise_node2children[ni] .= best_children ## not needed
     end
     # call costRD! one last time to set y coordinates to their best value,
     #      and replace those from the last candidate ordering that was tried

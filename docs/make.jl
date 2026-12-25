@@ -24,9 +24,9 @@ makedocs(
         "manual" => [
             "installation" => "man/installation.md",
             "getting started" => "man/getting_started.md",
-            "untangling edges" => "man/untangling_edges.md",
-            "better edges" => "man/better_edges.md",
+            "styles for edges" => "man/better_edges.md",
             "adding data" => "man/adding_data.md",
+            "untangling edges" => "man/untangling_edges.md",
         ],
         "library" => [
             "public" => "lib/public.md",

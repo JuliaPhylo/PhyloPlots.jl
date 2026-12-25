@@ -4,7 +4,13 @@ mkpath("../assets/figures")
 figname(x) = joinpath("..", "assets", "figures", x)
 ```
 
-# Untangling the network
+# Untangling edges
+
+The network we use now is more complex. It comes from
+[Moreno-Mayar et al. (2018)](https://doi.org/10.1038/nature25173).
+It is an admixture graph estimated using genome-wide data from
+contemporary and ancient humans, to understand the history of
+arctic populations.
 
 This plot may not be the easiest to read, as the hybrid edge crosses over C's
 edge:

@@ -4,10 +4,13 @@
 Plot a network with edges going from left to right and taxa (leaves) placed on
 the right, using R graphics. Optional arguments are listed below.
 
-## lines forming the network:
+## lines & curves forming the network:
 
 - `useedgelength = false`: if true, the tree edges and major hybrid edges are
-  drawn proportionally to their length. Minor hybrid edges are not, however.
+  drawn proportionally to their length. Minor hybrid edges are not, however,
+  under the `:majortree` and `:lsatree` style. Under the `:fulltree` style,
+  the first segment representing a minor hybrid edge is drawn
+  proportional to its length.
   Note that edge lengths in coalescent units may scale very poorly with time.
 - `style = :majortree`: symbol indicating the style of the diagram
   * `:majortree` draws the major tree (following the major hybrid parent
@@ -18,8 +21,8 @@ the right, using R graphics. Optional arguments are listed below.
   * `:lsatree` places each hybrid node on its own as in the "combining view"
     of PhyloSketch, by [Huson (2025)](https://doi.org/10.1371/journal.pcbi.1013805).
 - `minimizeRD=1`: if > 0, a heuristic is used to re-order the nodes and
-  reduce the reticulate displacement
-  ([Huson 2025](https://doi.org/10.1371/journal.pcbi.1013805)),
+  reduce the "reticulate displacement" as defined by
+  [Huson 2025](https://doi.org/10.1371/journal.pcbi.1013805),
   a proxy for edge crossings in the drawing. See also
   [`reticulatedisplacement`](@ref) and [`optimize_reticulate_ordering!`](@ref).
   0 corresponds to no re-ordering. 1-4 are equivalent.

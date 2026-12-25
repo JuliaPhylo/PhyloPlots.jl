@@ -114,7 +114,7 @@ Knowing the coordinates, we can now add more information to the plot through
 `RCall`. For this, we used the R functions `segments` to add side bars,
 then `text` to add text next to the side bars.
 
-# Beyond
+## Beyond
 
 To go beyond, we can access data on the node & edges to use them as we wish.
 We can access the coordinates of points & segments and more data like this:

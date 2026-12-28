@@ -15,9 +15,9 @@ via [RCall](https://github.com/JuliaInterop/RCall.jl).
 Pages = [
     "man/installation.md",
     "man/getting_started.md",
-    "man/untangling_edges.md",
     "man/better_edges.md",
-    "man/adding_data.md"
+    "man/adding_data.md",
+    "man/untangling_edges.md",
 ]
 Depth = 3
 ```

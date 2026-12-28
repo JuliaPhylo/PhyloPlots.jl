@@ -4,16 +4,30 @@
 Plot a network with edges going from left to right and taxa (leaves) placed on
 the right, using R graphics. Optional arguments are listed below.
 
-## lines forming the network:
+## lines & curves forming the network:
 
 - `useedgelength = false`: if true, the tree edges and major hybrid edges are
-  drawn proportionally to their length. Minor hybrid edges are not, however.
+  drawn proportionally to their length. Minor hybrid edges are not, however,
+  under the `:majortree` and `:lsatree` style. Under the `:fulltree` style,
+  the first segment representing a minor hybrid edge is drawn
+  proportional to its length.
   Note that edge lengths in coalescent units may scale very poorly with time.
 - `style = :majortree`: symbol indicating the style of the diagram
-  * `:majortree` draws minor edges onto the major tree.
+  * `:majortree` draws the major tree (following the major hybrid parent
+     only, at each hybrid node) then adds extra segments for minor edges.
   * `:fulltree` draws minor edges as their own branches in the tree,
     in the same style used by [icytree](https://icytree.org). This is
     useful for overlapping or confusing networks.
+  * `:lsatree` places each hybrid node on its own as in the "combining view"
+    of PhyloSketch, by [Huson (2025)](https://doi.org/10.1371/journal.pcbi.1013805).
+- `minimizeRD=1`: if > 0, a heuristic is used to re-order the nodes and
+  reduce the "reticulate displacement" as defined by
+  [Huson 2025](https://doi.org/10.1371/journal.pcbi.1013805),
+  a proxy for edge crossings in the drawing. See also
+  [`reticulatedisplacement`](@ref) and [`optimize_reticulate_ordering!`](@ref).
+  0 corresponds to no re-ordering. 1-4 are equivalent.
+  Higher values correspond to more effort to reduce the reticulate displacement,
+  and a slower result. Do *not* use more than 8.
 - `curved = :both`: curvature for hybrid edges (`:none`, `:minor`, `:both`).
 - `arrowlen=0.1`: the length of the arrow tips for minor hybrid edges,
   and also for major hybrid edges when they are curved.
@@ -147,16 +161,29 @@ function plot(
     edgelabeladj = [.5,0],
     nodelabeladj = 1,
     preorder::Bool=true,
+    minimizeRD::Real=1,
 )
+    if !(style in [:fulltree, :majortree, :lsatree])
+      @warn "Style $style is unknown. Defaulted to :majortree."
+      style = :majortree
+    end
+    if isnothing(minorlinetype) # make arrows dashed if :fulltree style
+        minorlinetype = (style==:majortree ? "solid" : "longdash")
+    end
+    curved ∈ (:none, :minor, :both) ||
+        error("curved must be :none, :minor, or :both; got " * repr(curved))
     if getroot(net).leaf
         @warn """The network is rooted at a leaf: the plot won't look good.
             Try rooting the network on the edge adjacent to that leaf, with
             rootonedge!(network_name, $(getroot(net).edge[1].number))"""
     end
+    minimizeRD > 8 &&
+      @warn "minimizeRD=$minimizeRD > 8 can lead to unreasonable run time on complex networks. If need be, abort with Ctrl+C."
+
     (edge_xB, edge_xE, edge_yB, edge_yE, node_x, node_y, node_yB, node_yE,
      hybridedge_xB, hybridedge_xE, hybridedge_yB, hybridedge_yE,
-     xmin, xmax, ymin, ymax) = edgenode_coordinates(
-        net, useedgelength, style==:majortree, curved==:both, preorder)
+     xmin, xmax, ymin, ymax, _) = edgenode_coordinates(
+        net, useedgelength, style, curved==:both, minimizeRD, preorder)
     nedges = length(net.edge)
     nminor = length(hybridedge_xB)
     labelnodes, nodelabel = check_nodedataframe(net, nodelabel)
@@ -220,17 +247,6 @@ function plot(
         end
       end
     end
-    # this makes the arrows dashed if :fulltree is used
-    if isnothing(minorlinetype)
-        minorlinetype = (style==:majortree ? "solid" : "longdash")
-    end
-
-    if !(style in [:fulltree, :majortree])
-      @warn "Style $style is unknown. Defaulted to :fulltree."
-      style = :fulltree
-    end
-    curved ∈ (:none, :minor, :both) ||
-        error("curved must be :none, :minor, or :both; got " * repr(curved))
 
     R"plot"(node_x[leaves], node_y[leaves], type="n",
          xlim=[xmin,xmax], ylim=[ymin,ymax],

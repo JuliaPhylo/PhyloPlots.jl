@@ -32,9 +32,11 @@ nothing # hide
 For the function's full documentation, see here: [`plot`](@ref).
 
 !!! note "version history"
-    - By default, v3 uses a `:majortree` style and `:both` hybrid edges curved.
-      Instead, v2 used the `:fulltree` style by default,
-      and had no option to curve edges.
+    - By default, v3 uses the `:majortree` style,
+      `:both` minor and major hybrid edges curved,
+      and the fast option to un-tangle crossing hybrid edges (`minimizeRD=1`).
+      Earlier, v2 used the `:fulltree` style by default, had no option to
+      curve edges or avoid crossing hybrid edges.
     - The v0.3 syntax `plot(net, :R; ...)` still worked in v1 but was
       deprecated, and then removed in v2. For example, we could still use
       `plot(net, :R; showNodeNumber=true)` in v1, but in v2 (and later)

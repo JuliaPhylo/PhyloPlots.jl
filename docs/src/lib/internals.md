@@ -15,5 +15,5 @@ Pages = ["internals.md"]
 ```@autodocs
 Modules = [PhyloPlots]
 Public = false
-Order   = [:function]
+Order   = [:function, :type]
 ```

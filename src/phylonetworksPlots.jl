@@ -501,6 +501,7 @@ and that `nidx` is its up-to-date [`NetIndex`](@ref PhyloPlots.NetIndex).
 """
 function prepare_LSAtreetraversal(net::HybridNetwork, nidx::NetIndex)
     lsaM = leaststableancestor_matrix(net, false)[:all] # do not preorder again
+    # leaststableancestor_matrix requires PhyloNetworks v1.3
     # get LSA(parents(n)) for each hybrid node n
     lsa2hybrid = Dict{Int, Vector{Int}}()
     for (ni,nn) in enumerate(net.node)
@@ -1034,8 +1035,8 @@ function heuristic_search_ordering!(
                 end
             end
         end
-        improved4 = false
-        for i in 1:(k-4) # empty loop if k<4
+        for i in 1:(k-3) # empty loop if k<4
+            improved4 = false
             itr = zip(i:(i+3), 1:4)
             for (j1,j2) in itr
                 children_cache[j2] = current[j1]
@@ -1051,11 +1052,13 @@ function heuristic_search_ordering!(
                     improved4 = true
                 end # otherwise: move not undone bc 'current' reset at same i:(i+3)
             end
+            if !improved4
+                current .= children_best # undo last permutation
+            else
+                improved = true
+            end
         end
-        if !improved4
-            current .= children_best # undo last permutation
-        end
-        improved || improved4 || break # full pass without improvement: stop
+        improved || break # full pass without improvement: stop
     end
     ## not needed below: because non-improving moves are undone
     # cladewise_node2children[ni] .= children_best
@@ -1121,6 +1124,7 @@ function optimize_reticulate_ordering!(
         cladewise_node2children, net, nidx, style == :lsatree, style == :fulltree,
         majorcurved, ymin, ymax)
     best_rd = costRD!()
+    best_rd == 0 && return best_rd # tree case: frequent
     children_cache = Tuple{Int,Bool}[] # to re-use memory for shallow copies
     children_best  = Tuple{Int,Bool}[]
     # the current heuristic is exhaustive at a node with ≤ 4 children.

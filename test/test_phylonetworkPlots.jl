@@ -362,7 +362,7 @@ end # of lsatree style
     ntotal += nn; nopttotal += no
   end
   @test ntotal == 24 # 50 if all 4 nets are used
-  @test nopttotal >= 23 # 47 if all 4 nets are used
+  @test nopttotal >= 22 # 46? if all 4 nets are used
 end # of heuristic vs exhaustive
 
 end

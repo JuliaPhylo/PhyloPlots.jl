@@ -163,6 +163,15 @@ function plot(
     preorder::Bool=true,
     minimizeRD::Real=1,
 )
+    if !(style in [:fulltree, :majortree, :lsatree])
+      @warn "Style $style is unknown. Defaulted to :majortree."
+      style = :majortree
+    end
+    if isnothing(minorlinetype) # make arrows dashed if :fulltree style
+        minorlinetype = (style==:majortree ? "solid" : "longdash")
+    end
+    curved ∈ (:none, :minor, :both) ||
+        error("curved must be :none, :minor, or :both; got " * repr(curved))
     if getroot(net).leaf
         @warn """The network is rooted at a leaf: the plot won't look good.
             Try rooting the network on the edge adjacent to that leaf, with
@@ -170,6 +179,7 @@ function plot(
     end
     minimizeRD > 8 &&
       @warn "minimizeRD=$minimizeRD > 8 can lead to unreasonable run time on complex networks. If need be, abort with Ctrl+C."
+
     (edge_xB, edge_xE, edge_yB, edge_yE, node_x, node_y, node_yB, node_yE,
      hybridedge_xB, hybridedge_xE, hybridedge_yB, hybridedge_yE,
      xmin, xmax, ymin, ymax, _) = edgenode_coordinates(
@@ -237,17 +247,6 @@ function plot(
         end
       end
     end
-    # this makes the arrows dashed if :fulltree is used
-    if isnothing(minorlinetype)
-        minorlinetype = (style==:majortree ? "solid" : "longdash")
-    end
-
-    if !(style in [:fulltree, :majortree, :lsatree])
-      @warn "Style $style is unknown. Defaulted to :majortree."
-      style = :majortree
-    end
-    curved ∈ (:none, :minor, :both) ||
-        error("curved must be :none, :minor, or :both; got " * repr(curved))
 
     R"plot"(node_x[leaves], node_y[leaves], type="n",
          xlim=[xmin,xmax], ylim=[ymin,ymax],

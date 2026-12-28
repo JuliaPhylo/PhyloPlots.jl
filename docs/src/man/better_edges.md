@@ -18,7 +18,7 @@ in various ways.
 - The `:lsatree` style is similar. When using edge lengths, like with the
   `:majortree` style, minor edges are drawn with a length fully determined by
   that of major edges, not their own.
-  The reticulation displacement, a criterion that may help un-cross hybrid edge,
+  The reticulation displacement, a criterion that may help un-cross hybrid edges,
   considers all parent lineages at a reticulation (major / minor being treated similarly), unlike with the other styles.
 - The `:fulltree` style draws each minor edge as 2 segments: one straight
   whose length can represent the edge length, and another segment

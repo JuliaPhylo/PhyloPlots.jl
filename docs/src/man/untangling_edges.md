@@ -31,7 +31,7 @@ net = readnewick("(Yoruba:172,(
 nothing # hide
 ```
 
-We plot this network in 4 different ways below. Neither can avoid crossing
+We plot this network in 4 different ways below. None can avoid crossing
 edges, because in fact there is no way to completely avoid them.
 We show node numbers to help match nodes across different drawings.
 
@@ -73,7 +73,7 @@ for example, to rotate the children edges of nodes -9 and 16,
 to bring closer the parents of some admixture events at the cost
 of making others (involving the outgroups) farther away.
 And then around node -16 to bring the Ket population down closer
-to the Karyak population, which is geographically closer.
+to the Koryak population, which is geographically closer.
 
 ```@example untangling
 R"svg"(figname("untangling2.svg"), width=10.5, height=3.5) # hide

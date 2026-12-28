@@ -50,8 +50,8 @@ nothing # hide
 ```
 ![arctic_initial](../assets/figures/untangling1.svg)
 
-- For complex networks like this one, the `:majortree` and `:lsatree` styles
-  can differ substantially (left vs. right).
+- left vs. right: the `:majortree` and `:lsatree` styles can differ substantially
+  for complex networks like this one.
 - top right: minimizing the reticulate displacement (RD)
   on the `:lsatree` style places the Malta population near the middle
   because its lineage is the source of many admixture events.

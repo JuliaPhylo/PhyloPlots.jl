@@ -168,9 +168,9 @@ when the horizontal segment is not scaled by the edge length: because
 curving is applied to the second segment only,
 the one dashed and ending with an arrow (by default).
 Curving affects segments that go "diagonally", but goes unseen on a segment
-that goes straight up or down. When we use edge lengths, curving can be
+that goes vertically. When we use edge lengths, curving can be
 seen with the fulltree style on networks that are not time-consistent,
-as we see in the previous figure.
+as in the previous figure.
 
 The default `:majortree` style simplifies the visualization, because it
 does not visually represent minor edge lengths.

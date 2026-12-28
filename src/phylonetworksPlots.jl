@@ -1036,7 +1036,6 @@ function heuristic_search_ordering!(
             end
         end
         for i in 1:(k-3) # empty loop if k<4
-            improved4 = false
             itr = zip(i:(i+3), 1:4)
             for (j1,j2) in itr
                 children_cache[j2] = current[j1]
@@ -1048,14 +1047,12 @@ function heuristic_search_ordering!(
                 rd = costRD!()
                 if rd < best_rd
                     best_rd = rd
-                    children_best .= current
-                    improved4 = true
+                    for j in i:(i+3) @inbounds children_best[j] = current[j]; end
+                    improved = true
                 end # otherwise: move not undone bc 'current' reset at same i:(i+3)
             end
-            if !improved4
-                current .= children_best # undo last permutation
-            else
-                improved = true
+            for j in i:(i+3) # undo last permutation
+                @inbounds current[j] = children_best[j]
             end
         end
         improved || break # full pass without improvement: stop
